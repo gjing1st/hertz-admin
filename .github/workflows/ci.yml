@@ -1,0 +1,38 @@
+name: Go CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0.45
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_DATABASE: ha_test
+          MYSQL_USER: ha
+          MYSQL_PASSWORD: test
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uha -ptest --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Vet, test and build with vendored dependencies
+        env:
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
+          HA_TEST_DSN: ha:test@tcp(127.0.0.1:${{ job.services.mysql.ports[3306] }})/ha_test?parseTime=true
+        run: |
+          go vet -mod=vendor ./...
+          go test -mod=vendor -race -count=1 ./...
+          go build -mod=vendor -o "$RUNNER_TEMP/ha" ./cmd/ha

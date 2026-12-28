@@ -1,9 +1,3 @@
-// Path: internal/apiserver/router/v1
-// FileName: user.go
-// Created by bestTeam
-// Author: GJing
-// Date: 2023/3/31$ 19:37$
-
 package v1
 
 import (
@@ -11,7 +5,7 @@ import (
 	"github.com/gjing1st/hertz-admin/internal/apiserver/controller"
 )
 
-var userController controller.UserController
+var userController = controller.NewUserController()
 
 func initUser(r *route.RouterGroup) {
 	r.POST("logout", userController.Logout)

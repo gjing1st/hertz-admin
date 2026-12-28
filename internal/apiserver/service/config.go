@@ -1,14 +1,8 @@
-// Path: internal/apiserver/service
-// FileName: config.go
-// Created by bestTeam
-// Author: GJing
-// Date: 2022/12/27$ 10:57$
-
 package service
 
 import (
 	"encoding/json"
-	"github.com/gjing1st/hertz-admin/version"
+	"sync"
 	"time"
 
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/dict"
@@ -18,6 +12,7 @@ import (
 	"github.com/gjing1st/hertz-admin/internal/pkg/functions"
 	"github.com/gjing1st/hertz-admin/pkg/errcode"
 	"github.com/gjing1st/hertz-admin/pkg/utils"
+	"github.com/gjing1st/hertz-admin/version"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -29,34 +24,28 @@ var (
 	configDB = database.ConfigDB{}
 )
 
-// GetValueStr
-// @description: 根据k获取v
-// @param: k string
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/12/27 11:08
-// @success:
-func (cs *ConfigService) GetValueStr(k string) (v string, errCode error) {
-	v, errCode = gCache.GetValueStr(k)
-	if v == "" {
-		vi, errCode1 := configDB.GetValue(k)
-		if errCode1 != nil {
-			errCode = errCode1
-		}
-		v = utils.String(vi)
-		//存入缓存
-		_ = cs.SetCacheValue(k, v)
+// Serialize cache fills and writes across service instances within this process.
+var configMu sync.Mutex
+
+const configPrefix = "config:"
+
+func (*ConfigService) GetValueStr(k string) (string, error) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	key := configPrefix + k
+	if v, err := gCache.Get(key); err == nil && v != nil {
+		return utils.String(v), nil
 	}
-	return
+	v, err := configDB.GetValue(k)
+	if err != nil {
+		return "", err
+	}
+	if v != "" {
+		_ = gCache.RemoveSet(key, v)
+	}
+	return v, nil
 }
 
-// GetInitStep
-// @description: 获取初始化步骤
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/12/29 10:01
-// @success:
 func (cs *ConfigService) GetInitStep() (res response.InitStepValue, errCode error) {
 	v, errCode1 := cs.GetValueStr(dict.ConfigInitStep)
 	if errCode1 != nil {
@@ -72,60 +61,34 @@ func (cs *ConfigService) GetInitStep() (res response.InitStepValue, errCode erro
 	return
 }
 
-func (cs *ConfigService) Get() {
-
-}
-
-// SetCacheValue
-// @description: 设置缓存
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/12/27 15:27
-// @success:
-func (cs *ConfigService) SetCacheValue(k, v interface{}) (errCode error) {
-	errCode = gCache.RemoveSet(k, v)
-	return
-}
-
-// SetValue
-// @description: 设置k-v值，先持久化再更新缓存
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2023/2/15 14:01
-// @success:
-func (cs *ConfigService) SetValue(k string, v interface{}) (errCode error) {
-	errCode = configDB.SetValue(k, v)
-	if errCode == nil {
-		_ = cs.SetCacheValue(k, v)
+func (*ConfigService) SetValue(k string, v any) error {
+	configMu.Lock()
+	defer configMu.Unlock()
+	value := utils.String(v)
+	if err := configDB.SetValue(k, value); err != nil {
+		return err
 	}
-	return
+	// Reload on demand so disabled or soft-deleted rows stay invisible.
+	gCache.Remove(configPrefix + k)
+	return nil
 }
 
-// GetRunDate
-// @description: 获取系统运行时长
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/12/28 11:36
-// @success:
 func (cs *ConfigService) GetRunDate() (res response.SysRunDate, errCode error) {
 	v, errCode1 := cs.GetValueStr(dict.ConfigSysBreakDate)
 	if errCode1 != nil {
 		errCode = errCode1
 		return
 	}
-	//转换为time类型
+
 	breakTime, err := time.ParseInLocation(time.DateTime, v, time.Local)
 	if err != nil {
 		errCode = errcode.SysTimeParseErr
 		functions.AddErrLog(log.Fields{"msg": "breakTime时间转换出错", "err": err, "time": v})
 		return
 	}
-	//当前时间与故障时间对比
-	d := time.Now().Sub(breakTime)
-	//day
+
+	d := time.Since(breakTime)
+
 	h := d / time.Hour //相差的小时数
 	res.Minute = int(d % time.Hour / time.Minute)
 	res.Hour = int(h % 24)
@@ -133,13 +96,6 @@ func (cs *ConfigService) GetRunDate() (res response.SysRunDate, errCode error) {
 	return
 }
 
-// VersionInfo
-// @description: 获取当前版本信息
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2023/1/4 9:35
-// @success:
 func (cs *ConfigService) VersionInfo() version.Info {
 	return version.Get()
 }

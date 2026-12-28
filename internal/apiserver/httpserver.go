@@ -19,52 +19,26 @@ import (
 	swaggerFiles "github.com/swaggo/files"
 )
 
-// HttpStart
-//
-//	@description:	开始http服务
-//	@author:		GJing
-//	@email:			gjing1st@gmail.com
-//	@date:			2022/4/12 18:56
-//	@success:
 func HttpStart() {
 	run()
 }
 
-// @description:	启动http服务
-// @author:		GJing
-// @email:			gjing1st@gmail.com
-// @date:			2022/4/12 18:56
-// @success:
 func run() {
 	h := server.Default(
-		//server.WithHandleMethodNotAllowed(true),
+
 		server.WithHostPorts(fmt.Sprintf(":%s", config.Config.Base.Port)),
-		//server.WithTransport(standard.NewTransporter),
 	)
 	h.Use(requestLogger)
-	//h.Use(cors.New(cors.Config{
-	//	AllowOrigins:     []string{"*"},                      // 允许所有来源
-	//	AllowMethods:     []string{"GET", "POST", "OPTIONS"}, // 允许的 HTTP 方法
-	//	AllowHeaders:     []string{"*"},                      // 允许所有请求头
-	//	AllowCredentials: true,                               // 允许发送身份凭证，如 Cookies
-	//	MaxAge:           12 * time.Hour,                               // 预检请求的有效期
-	//}))
-	//注册中间件
+
 	registerMiddleware(h)
 
-	//url := swagger.URL("http://localhost:9681/swagger/doc.json") // The url pointing to API definition
 	h.GET("/swagger/*any", swagger.WrapHandler(swaggerFiles.Handler))
-	{
-		v1.InitApi(h) //v1版本相关接口
+	v1.InitApi(h)
 
-	}
-
-	//启动gin路由服务
 	log.Println("端口号：", config.Config.Base.Port)
 	h.Spin()
 }
 
-// requestLogger 是一个中间件，用于打印请求的 URL 和方法
 func requestLogger(ctx context.Context, c *app.RequestContext) {
 	start := time.Now()
 	c.Next(ctx)
@@ -81,25 +55,8 @@ func requestLogger(ctx context.Context, c *app.RequestContext) {
 }
 
 func registerMiddleware(h *server.Hertz) {
-	//// pprof
-	//if conf.GetConf().Hertz.EnablePprof {
-	//	pprof.Register(h)
-	//}
-	//
-	//// gzip
-	//if conf.GetConf().Hertz.EnableGzip {
-	//	h.Use(gzip.Gzip(gzip.DefaultCompression))
-	//}
-	//
-	//// access log
-	//if conf.GetConf().Hertz.EnableAccessLog {
-	//	h.Use(accesslog.New())
-	//}
-
-	// recovery
 	h.Use(recovery.Recovery())
 
-	// cors
 	h.Use(cors.New(cors.Config{
 		AllowAllOrigins:  true,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"},
@@ -111,7 +68,6 @@ func registerMiddleware(h *server.Hertz) {
 }
 
 func StatusCodeColor(code int) string {
-
 	switch {
 	case code >= http.StatusOK && code < http.StatusMultipleChoices:
 		return green
@@ -136,7 +92,6 @@ const (
 )
 
 func MethodColor(method string) string {
-
 	switch method {
 	case http.MethodGet:
 		return blue
