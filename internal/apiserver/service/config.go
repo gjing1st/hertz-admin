@@ -52,6 +52,9 @@ func (cs *ConfigService) GetInitStep() (res response.InitStepValue, errCode erro
 		errCode = errCode1
 		return
 	}
+	if v == "" {
+		return res, nil
+	}
 	err := json.Unmarshal([]byte(v), &res)
 	if err != nil {
 		functions.AddErrLog(log.Fields{"msg": "初始化步骤值转json错误", "err": err, "data": v, "v": res})
@@ -73,6 +76,8 @@ func (*ConfigService) SetValue(k string, v any) error {
 	return nil
 }
 
+var processStarted = time.Now()
+
 func (cs *ConfigService) GetRunDate() (res response.SysRunDate, errCode error) {
 	v, errCode1 := cs.GetValueStr(dict.ConfigSysBreakDate)
 	if errCode1 != nil {
@@ -80,13 +85,17 @@ func (cs *ConfigService) GetRunDate() (res response.SysRunDate, errCode error) {
 		return
 	}
 
-	breakTime, err := time.ParseInLocation(time.DateTime, v, time.Local)
-	if err != nil {
-		errCode = errcode.SysTimeParseErr
-		functions.AddErrLog(log.Fields{"msg": "breakTime时间转换出错", "err": err, "time": v})
-		return
-	}
+	breakTime := processStarted
+	if v != "" {
+		var err error
+		breakTime, err = time.ParseInLocation(time.DateTime, v, time.Local)
+		if err != nil {
+			errCode = errcode.SysTimeParseErr
+			functions.AddErrLog(log.Fields{"msg": "breakTime时间转换出错", "err": err, "time": v})
+			return
+		}
 
+	}
 	d := time.Since(breakTime)
 
 	h := d / time.Hour //相差的小时数

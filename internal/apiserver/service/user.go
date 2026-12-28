@@ -9,8 +9,7 @@ import (
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/entity"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/request"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/response"
-	"github.com/gjing1st/hertz-admin/internal/apiserver/rbac"
-	"github.com/gjing1st/hertz-admin/internal/apiserver/store"
+
 	"github.com/gjing1st/hertz-admin/internal/apiserver/store/database"
 	"github.com/gjing1st/hertz-admin/pkg/errcode"
 	"github.com/gjing1st/hertz-admin/pkg/utils/gm"
@@ -57,16 +56,13 @@ func (us *UserService) Login(req *request.UserLogin) (res response.UserLogin, er
 	if user.Status != 1 {
 		return res, errcode.HaUserForbidden
 	}
-	if _, err = rbac.ActiveRole(store.DB, user.RoleId); err != nil {
-		return res, err
-	}
 	tokens := TokenService{}
 	info := entity.UserTokenInfo{Id: user.ID, Name: user.Name, RoleId: user.RoleId, LoginType: user.LoginType}
 	token, err := tokens.GenerateToken(&info)
 	if err != nil {
 		return res, err
 	}
-	if err = userDB.UpdateToken(user.ID, token, user.Password, user.Phone); err != nil {
+	if err = userDB.UpdateToken(user, token); err != nil {
 		tokens.RemoveToken(token)
 		return res, err
 	}

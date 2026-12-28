@@ -6,11 +6,13 @@ import (
 
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/entity"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/request"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/rbac"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/store"
 	"github.com/gjing1st/hertz-admin/internal/pkg/functions"
 	errcode "github.com/gjing1st/hertz-admin/pkg/errcode"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type UserDB struct {
@@ -55,15 +57,34 @@ func (UserDB) GetByNameLoginType(name string, loginType int) (*entity.User, erro
 
 func (UserDB) GetByPhone(phone string) (*entity.User, error) { return findUser("phone = ?", phone) }
 
-func (um UserDB) UpdateToken(id uint, token, password, phone string) (errCode error) {
-	result := store.DB.Model(&entity.User{}).Where("id = ? AND status = 1 AND password = ? AND phone = ?", id, password, phone).Updates(map[string]any{"token": token, "err_num": 0})
-	if result.Error != nil {
-		return errcode.DBUpdateErr
+// UpdateToken locks the role before the user, matching the order used for
+// disabling a role. Recheck the account snapshot before issuing the session.
+func (UserDB) UpdateToken(user *entity.User, token string) error {
+	err := store.DB.Transaction(func(tx *gorm.DB) error {
+		if user.RoleId != 0 {
+			if _, err := rbac.ActiveRole(tx.Clauses(clause.Locking{Strength: "SHARE"}), user.RoleId); err != nil {
+				return err
+			}
+		}
+		var current entity.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, user.ID).Error; err != nil {
+			return err
+		}
+		if current.Status != 1 || current.RoleId != user.RoleId || current.Password != user.Password || current.Phone != user.Phone {
+			return errcode.HaUserForbidden
+		}
+		return tx.Model(&current).Updates(map[string]any{"token": token, "err_num": 0}).Error
+	})
+	if err == nil {
+		return nil
 	}
-	if result.RowsAffected == 0 {
+	if code, ok := errors.AsType[errcode.Err](err); ok {
+		return code
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return errcode.UserNotFound
 	}
-	return nil
+	return errcode.DBUpdateErr
 }
 
 func (um UserDB) List(req *request.UserList) (users []entity.User, total int64, errCode error) {

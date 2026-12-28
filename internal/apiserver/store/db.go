@@ -8,6 +8,9 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"gorm.io/gorm/logger"
+	stdlog "log"
+	"os"
 
 	"time"
 
@@ -74,7 +77,12 @@ func InitDB() {
 			config.Config.Database.Port,
 			config.Config.Database.DBName,
 		)
-		db, err = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+		db, err = gorm.Open(mysql.Open(dsn), &gorm.Config{
+			// Do not interpolate session or credential values in slow/error SQL logs.
+			Logger: logger.New(stdlog.New(os.Stderr, "", stdlog.LstdFlags), logger.Config{
+				SlowThreshold: 200 * time.Millisecond, LogLevel: logger.Warn, ParameterizedQueries: true, IgnoreRecordNotFoundError: true,
+			}),
+		})
 	case global.DriverDM:
 	//dsn = fmt.Sprintf("dm://%s:%s@%s:%s?ignoreCase=false&statEnable=false&schema=%s&autoCommit=true",
 	//	config.Config.Database.UserName,

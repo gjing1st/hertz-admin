@@ -2,7 +2,10 @@ package service_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/store/database"
+	"github.com/gjing1st/hertz-admin/pkg/errcode"
 	"os"
 	"strings"
 	"testing"
@@ -38,6 +41,36 @@ func TestAccessHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	// Use a private fixture table, including an archived user that also occupies a unique key.
+	table := fmt.Sprintf("legacy_phone_%d", time.Now().UnixNano())
+	if err := db.Exec("CREATE TABLE " + table + " (name varchar(64),role_id int, deleted_at bigint)").Error; err != nil {
+		t.Fatal(err)
+	}
+	defer db.Migrator().DropTable(table)
+	if err := db.Exec("INSERT INTO " + table + " VALUES ('superAdmin12',1,0)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := initdata.PreflightUserPhones(db, table); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO " + table + " VALUES ('archived',0,1)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := initdata.PreflightUserPhones(db, table); err == nil {
+		t.Fatal("missing legacy phone column accepted")
+	}
+	if err := db.Exec("ALTER TABLE " + table + " ADD phone varchar(20) NOT NULL DEFAULT '123'").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := initdata.PreflightUserPhones(db, table); err == nil {
+		t.Fatal("duplicate phones accepted")
+	}
+	if err := db.Exec("UPDATE " + table + " SET phone='' WHERE role_id=1").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := initdata.PreflightUserPhones(db, table); err != nil {
+		t.Fatal(err)
+	}
 	initdata.RegisterTables(db)
 	tx := db.Begin()
 	if tx.Error != nil {
@@ -126,7 +159,10 @@ func TestAccessHTTP(t *testing.T) {
 	}
 	call("GET", "users", "", "", 401)
 	call("GET", "sys/status", "", "", 401)
+	call("GET", "init/step", "", "", 200)
 	root := login("13000000001", "test-password")
+	call("GET", "sys/run", root, "", 200)
+	call("GET", "sys/status", root, "", 200)
 	call("GET", "permissions", root, "", 200)
 	call("GET", "roles", root, "", 200)
 	call("DELETE", "roles/1", root, "", 403)
@@ -137,7 +173,14 @@ func TestAccessHTTP(t *testing.T) {
 	user := `{"name":"reader","phone":"13000000002","nick_name":"Reader","role_id":` + rid + `,"status":1`
 	uid := id(call("POST", "users", root, user+`,"password":"test-password"}`, 200))
 	call("DELETE", "roles/"+rid, root, "", 409)
+	call("PUT", "roles/"+rid, root, `{"name":"reader","status":1}`, 400)
+	call("PUT", "users/"+uid, root, `{"phone":"13000000002","nick_name":"Reader","status":1}`, 400)
+	call("PUT", "menus/1", root, `{"name":"group","status":1}`, 400)
 	reader := login("13000000002", "test-password")
+	stale, err := (database.UserDB{}).GetByPhone("13000000002")
+	if err != nil {
+		t.Fatal(err)
+	}
 	call("GET", "me", reader, "", 200)
 	call("GET", "users/"+uid, reader, "", 200)
 	list := call("GET", "users?keyword=reader&page_size=1", reader, "", 200)
@@ -166,7 +209,7 @@ func TestAccessHTTP(t *testing.T) {
 	reader = login("13000000002", "test-password")
 	mid := id(call("POST", "menus", root, `{"name":"group","status":1}`, 200))
 	child := id(call("POST", "menus", root, `{"name":"item","status":1,"path":"/item","parent_id":`+mid+`}`, 200))
-	call("PUT", "menus/"+mid, root, `{"name":"group","status":1,"parent_id":`+child+`}`, 400)
+	call("PUT", "menus/"+mid, root, `{"name":"group","status":1,"permission":"","parent_id":`+child+`}`, 400)
 	call("DELETE", "menus/"+mid, root, "", 409)
 	call("DELETE", "menus/"+child, root, "", 200)
 	call("DELETE", "menus/"+mid, root, "", 200)
@@ -177,6 +220,9 @@ func TestAccessHTTP(t *testing.T) {
 	reader = login("13000000002", "test-password")
 	call("PUT", "users/"+uid+"/password", root, `{"password":"new-password"}`, 200)
 	call("GET", "me", reader, "", 401)
+	if err := (database.UserDB{}).UpdateToken(stale, "stale"); !errors.Is(err, errcode.HaUserForbidden) {
+		t.Fatal("stale login after password reset", err)
+	}
 	reader = login("13000000002", "new-password")
 	call("PUT", "me/password", reader, `{"old_password":"new-password","password":"third-password"}`, 200)
 	call("GET", "me", reader, "", 401)

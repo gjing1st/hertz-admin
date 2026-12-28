@@ -55,10 +55,22 @@ func pathID(c *app.RequestContext) (int, bool) {
 	return id, err == nil && id > 0
 }
 
-func decode(c *app.RequestContext, out any) error {
+func decode(c *app.RequestContext, out any, required ...string) error {
 	body := bytes.TrimSpace(c.Request.Body())
 	if len(body) == 0 || body[0] != '{' || len(body) > 65536 {
 		return errcode.HaSysParamErr
+	}
+	// On replacement, omitted fields must not silently revoke grants or make menus public.
+	if len(required) > 0 {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(body, &fields) != nil {
+			return errcode.HaSysParamErr
+		}
+		for _, key := range required {
+			if raw := fields[key]; len(raw) == 0 || string(raw) == "null" {
+				return errcode.HaSysParamErr
+			}
+		}
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
@@ -172,7 +184,11 @@ func CreateUser(a rbac.Access, _ int, c *app.RequestContext) (any, error) { retu
 // @Router /users/{id} [put]
 func UpdateUser(a rbac.Access, id int, c *app.RequestContext) (any, error) {
 	var in rbac.UserInput
-	if err := decode(c, &in); err != nil {
+	var required []string
+	if id != 0 {
+		required = []string{"role_id"}
+	}
+	if err := decode(c, &in, required...); err != nil {
 		return nil, err
 	}
 	if in.ID != 0 && in.ID != uint(id) {
@@ -203,7 +219,11 @@ func CreateRole(a rbac.Access, _ int, c *app.RequestContext) (any, error) { retu
 // @Router /roles/{id} [put]
 func UpdateRole(a rbac.Access, id int, c *app.RequestContext) (any, error) {
 	var in rbac.Role
-	if err := decode(c, &in); err != nil {
+	var required []string
+	if id != 0 {
+		required = []string{"permissions"}
+	}
+	if err := decode(c, &in, required...); err != nil {
 		return nil, err
 	}
 	if in.ID != 0 && in.ID != id {
@@ -234,7 +254,11 @@ func CreateMenu(a rbac.Access, _ int, c *app.RequestContext) (any, error) { retu
 // @Router /menus/{id} [put]
 func UpdateMenu(a rbac.Access, id int, c *app.RequestContext) (any, error) {
 	var in rbac.Menu
-	if err := decode(c, &in); err != nil {
+	var required []string
+	if id != 0 {
+		required = []string{"permission"}
+	}
+	if err := decode(c, &in, required...); err != nil {
 		return nil, err
 	}
 	if in.Children != nil || (in.ID != 0 && in.ID != id) {
