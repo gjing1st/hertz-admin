@@ -7,15 +7,10 @@
 package initdata
 
 import (
-	"errors"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/entity"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/rbac"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
-)
-
-var (
-	DBNullErr   = errors.New("缺少数据库实例")
-	InitDataErr = errors.New("初始化数据失败")
 )
 
 // RegisterTables
@@ -25,14 +20,13 @@ var (
 // @email: gjing1st@gmail.com
 // @date: 2022/10/11 17:00
 // @success:
-func registerTables(db *gorm.DB) {
+func RegisterTables(db *gorm.DB) {
 	err := db.Set("gorm:table_options", "ENGINE=InnoDB").AutoMigrate(
 		//系统模块表
 		entity.Config{},
 		entity.User{},
 		entity.SysLog{},
-		//自动化模块表
-
+		rbac.Role{}, rbac.Menu{},
 	)
 	if err != nil {
 		log.WithFields(log.Fields{"err": err.Error()}).Panic("注册数据库表失败")
@@ -49,44 +43,10 @@ func registerTables(db *gorm.DB) {
 // @success:
 func InitData(db *gorm.DB) {
 	// 初始化表
-	registerTables(db)
+	RegisterTables(db)
 	//初始化表数据
-	err := initTableData(db)
+	err := SeedAccess(db)
 	if err != nil {
 		log.WithFields(log.Fields{"err": err.Error()}).Panic("初始表数据失败")
 	}
-}
-
-type InitTable interface {
-	DataInserted(*gorm.DB) bool          //表数据是否已经插入
-	InitializeData(*gorm.DB) (err error) //初始化表数据
-}
-
-// InitTableData
-// @description: 初始化表数据
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/10/31 23:21
-// @success:
-func initTableData(db *gorm.DB) (err error) {
-
-	var initTables []InitTable
-	initTables = append(initTables,
-		//此处添加需要初始化的实现表
-		InitConfig{},
-		InitUser{},
-	)
-
-	for _, init := range initTables {
-		if init.DataInserted(db) {
-			//表数据是否已存在
-			continue
-		}
-		//初始化表数据
-		if err = init.InitializeData(db); err != nil {
-			return err
-		}
-	}
-	return
 }

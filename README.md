@@ -4,7 +4,7 @@
 
 **基于 CloudWeGo Hertz 的生产级 Go 后端项目脚手架**
 
-分层架构 · 统一错误码 · 三级权限 · 国密加密 · 国产化数据库适配 · 一键部署
+分层架构 · 统一错误码 · RBAC 权限 · 国密加密 · 国产化数据库适配 · 一键部署
 
 [![Go](https://img.shields.io/badge/Go-1.27.1-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![Hertz](https://img.shields.io/badge/Hertz-0.10.6-00ADD8)](https://github.com/cloudwego/hertz)
@@ -35,7 +35,7 @@
 | 🚀 **高性能底座** | CloudWeGo Hertz，基于 netpoll 的非阻塞 I/O |
 | 📐 **标准分层** | `router → controller → service → store → model` 单向依赖，golang-standards 布局 |
 | 🔢 **统一错误码** | 所有 error 收敛为可观测错误码，业务码与 HTTP 状态码分离 |
-| 🔐 **三级权限模型** | 登录态 / 管理员 / 超级管理员，中间件按路由组注册 |
+| 🔐 **RBAC 权限模型** | 用户管理、自定义角色、菜单树与接口授权 |
 | 🛡️ **国密算法内置** | SM3、SM4（CBC/ECB/CFB/OFB）、SM4-GCM，密码以 HMAC-SM3 存储 |
 | 🗄️ **多数据库支持** | MySQL / PostgreSQL / openGauss / 人大金仓 / 达梦 / SQLite / ClickHouse 适配就绪，默认仅启用 MySQL，按需开启 |
 | 🔒 **登录安全** | 密码错误次数累计与锁定（防爆破）、完整性校验、密码有效期 |
@@ -57,17 +57,14 @@ cd hertz-admin
 # 2. 改数据库配置（configs/config.yml）
 #    database.host / username / password / dbname
 
-# 3. 启动
+# 3. 首次初始化管理员，以下命令适用于 Bash
+export HA_ADMIN_PHONE=13000000001
+read -rsp "请输入管理员密码 " HA_ADMIN_PASSWORD
+export HA_ADMIN_PASSWORD
 make run
 ```
 
-服务默认监听 **9680** 端口。数据库和数据表会**自动创建**，并注入一个超级管理员账号：
-
-| 账号 | 密码 |
-|---|---|
-| `superAdmin12` | `Best@213` |
-
-> ⚠️ 首次登录后请立刻修改默认密码，生产环境请务必替换。
+请替换为自己的手机号，密码长度为 12 至 256 字节。使用手机号登录，初始化成功后移除两个环境变量。未设置时自动建表并初始化角色，不创建默认管理员。详见 [v1.3.0 升级与使用指南](docs/v1.3.0.md)。
 
 验证服务是否正常：
 
@@ -245,24 +242,11 @@ ok := gm.CheckPasswd(username, password, cipher)
 
 > 国密算法实现参考自苏州同济金融科技研究院的开源实现（Apache-2.0），版权声明保留在源文件中。
 
-## 🔑 权限模型
+## 🔑 RBAC 权限模型
 
-三级角色，通过中间件在路由组上声明式注册：
+每个账号绑定一个角色。公开注册为普通用户（0），超级管理员（1）负责授权和角色分配，管理员（2）维护普通账号。自定义角色从接口权限目录中选择授权项。
 
-```go
-// internal/apiserver/router/v1/auth.go
-initSys(r)              // 登录即可访问
-initAuthAdminRouter(r)  // 需管理员权限
-initSuperAdminRouter(r) // 需超级管理员权限
-```
-
-| 角色 ID | 角色 | 中间件 |
-|---|---|---|
-| 1 | 超级管理员 | `middleware.SuperAdminRequired()` |
-| 2 | 管理员 | `middleware.AdminRequired()` |
-| — | 已登录用户 | `middleware.LoginRequired()` |
-
-鉴权走 `Authorization: Bearer <token>`，校验通过后将 `userId` / `username` / `roleId` 注入请求上下文供后续使用。
+请求头使用 `Authorization: Bearer <token>`。登录后从 `GET /ha/v1/me` 获取权限，从 `GET /ha/v1/me/menus` 获取可见菜单树。受保护接口每次请求都核对账号和角色状态。
 
 ## 🗄️ 多数据库支持
 
@@ -371,6 +355,8 @@ kubectl apply -f deployments/k8s/ha-deployment.yaml
 
 ## 🔌 内置接口
 
+用户、角色、菜单和权限接口详见 [Swagger](docs/swagger.yaml) 与 [使用示例](docs/v1.3.0.md)。
+
 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|
 | GET | `/ha/v1/ping` | 健康检查 | 公开 |
@@ -379,9 +365,9 @@ kubectl apply -f deployments/k8s/ha-deployment.yaml
 | GET | `/ha/v1/init/step` | 初始化状态 | 公开 |
 | POST | `/ha/v1/user/login` | 登录 | 公开 |
 | POST | `/ha/v1/user/register` | 注册 | 公开 |
-| POST | `/ha/v1/logout` | 登出 | 公开 |
-| GET | `/ha/v1/sys/run` | 系统运行时长 | 已登录 |
-| GET | `/ha/v1/sys/status` | 系统运行状态 | 已登录 |
+| POST | `/ha/v1/logout` | 登出 | 已登录 |
+| GET | `/ha/v1/sys/run` | 系统运行时长 | `system:read` |
+| GET | `/ha/v1/sys/status` | 系统运行状态 | `system:read` |
 | GET | `/swagger/index.html` | 接口文档 | — |
 
 ## 🗺️ Roadmap

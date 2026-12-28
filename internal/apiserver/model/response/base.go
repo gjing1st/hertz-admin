@@ -9,7 +9,7 @@ import (
 )
 
 type Response struct {
-	Code error       `json:"code"`
+	Code error       `json:"code" swaggertype:"integer"`
 	Data interface{} `json:"data"`
 	Msg  string      `json:"msg"`
 }
@@ -34,6 +34,10 @@ func OkWithData(c *app.RequestContext, data any) { send(c, http.StatusOK, errcod
 func Failed(c *app.RequestContext, err error) {
 	status := http.StatusInternalServerError
 	switch {
+	case errors.Is(err, errcode.ResourceMissing):
+		status = http.StatusNotFound
+	case errors.Is(err, errcode.ResourceConflict):
+		status = http.StatusConflict
 	case errors.Is(err, errcode.HaSysParamErr):
 		status = http.StatusBadRequest
 	case errors.Is(err, errcode.NoToken), errors.Is(err, errcode.TokenExpired):

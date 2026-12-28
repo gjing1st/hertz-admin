@@ -2,48 +2,40 @@ package v1
 
 import (
 	"github.com/cloudwego/hertz/pkg/route"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/controller"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/rbac"
 	"github.com/gjing1st/hertz-admin/internal/pkg/middleware"
 )
 
-// initLoginRouter
-// @description: 需要登录权限的路由
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/12/28 17:14
-// @success:
-func initLoginRouter(r *route.RouterGroup) {
-	//需要登录权限路由组
-	//r.Use(middleware.LoginRequired())
+func initLoginRouter(public *route.RouterGroup) {
+	r := public.Group("", middleware.LoginRequired())
 	initSys(r)
-	//其他权限需要在具体路由组中分别注册中间件
-	initAuthAdminRouter(r)  //需要管理员权限
-	initSuperAdminRouter(r) //需要超级管理员权限
+	r.POST("logout", userController.Logout)
+	get := func(path, key string, fn controller.Read) {
+		r.GET(path, middleware.Permission(key), controller.Query(fn))
+	}
+	write := func(method, path, key string, fn controller.Write) {
+		r.Handle(method, path, middleware.Permission(key), controller.Mutation(key, fn))
+	}
+	get("me", "", controller.Current)
+	get("me/menus", "", controller.Navigation)
+	write("PUT", "me/password", "", controller.ChangePassword)
 
-}
+	get("users", rbac.UserRead, controller.Users)
+	get("users/:id", rbac.UserRead, controller.UserDetail)
+	write("POST", "users", rbac.UserCreate, controller.CreateUser)
+	write("PUT", "users/:id", rbac.UserUpdate, controller.UpdateUser)
+	write("DELETE", "users/:id", rbac.UserDelete, controller.DeleteUser)
+	write("PUT", "users/:id/password", rbac.UserReset, controller.ResetPassword)
 
-// initAuthAdminRouter
-// @description: 需要管理员权限的路由
-// @param:
-// @author: GJing
-// @email: gjing1st@gmail.com
-// @date: 2022/12/28 17:14
-// @success:
-func initAuthAdminRouter(r *route.RouterGroup) {
-	r.Use(middleware.AdminRequired())
-	//initSysRouter(r)
-	//initUserRouter(r)
-}
+	get("permissions", rbac.RoleRead, controller.Permissions)
+	get("roles", rbac.RoleRead, controller.Roles)
+	write("POST", "roles", rbac.RoleWrite, controller.CreateRole)
+	write("PUT", "roles/:id", rbac.RoleWrite, controller.UpdateRole)
+	write("DELETE", "roles/:id", rbac.RoleWrite, controller.DeleteRole)
 
-// initSuperAdminRouter
-// @Description 需要超级管理员权限
-// @params
-// @contact.name GJing
-// @contact.email gjing1st@gmail.com
-// @date 2023/6/12 14:16
-func initSuperAdminRouter(r *route.RouterGroup) {
-	r.Use(middleware.SuperAdminRequired())
-	//initUserRouter(apiV1)
-	//initRoleRouter(apiV1)
-
+	get("menus", rbac.MenuRead, controller.Menus)
+	write("POST", "menus", rbac.MenuWrite, controller.CreateMenu)
+	write("PUT", "menus/:id", rbac.MenuWrite, controller.UpdateMenu)
+	write("DELETE", "menus/:id", rbac.MenuWrite, controller.DeleteMenu)
 }

@@ -65,6 +65,9 @@ func (cc ConfigController) LoginType(ctx context.Context, c *app.RequestContext)
 // @email: gjing1st@gmail.com
 // @date: 2025/2/7 上午11:00
 // @success:
+// @Summary 服务版本
+// @Success 200 {object} response.Response
+// @Router /version [get]
 func (cc ConfigController) GetVersion(ctx context.Context, c *app.RequestContext) {
 	v := version.Get()
 	response.OkWithData(c, v)

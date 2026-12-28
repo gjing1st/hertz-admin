@@ -17,15 +17,18 @@ import (
 )
 
 // @title HertzAdmin
-// @version 1.0
-// @description This is a demo using Hertz.
+// @version 1.3.0
+// @description Hertz Admin API
 // @contact.name gjing1st@gmail.com
 // @contact.url http://zdhr.top
 // @contact.email gjing1st@gmail.com
 // @license.name Apache 2.0
 // @license.url http://www.apache.org/licenses/LICENSE-2.0.html
-// @host localhost:9680
 // @BasePath /ha/v1
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Bearer <token>
 //
 //go:generate go env -w GO111MODULE=on
 //go:generate go env -w GOPROXY=https://goproxy.cn,direct

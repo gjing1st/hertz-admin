@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"encoding/json"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/rbac"
 	"testing"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -40,7 +41,7 @@ func TestLoginRequired(t *testing.T) {
 	for _, header := range []string{"", "Bearer ", "Bearer invalid", "Invalid" + token, "Bearer " + token} {
 		c := app.NewContext(0)
 		c.Request.Header.Set("Authorization", header)
-		LoginRequired()(t.Context(), c)
+		loginRequired(func(id uint, _ string) (rbac.Actor, error) { return rbac.Actor{ID: id}, nil })(t.Context(), c)
 		if header == "Bearer "+token {
 			if id, _ := c.Get("userId"); c.IsAborted() || id != uint(5) {
 				t.Fatal(id)

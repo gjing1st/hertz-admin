@@ -3,6 +3,9 @@ services:
   backend:
     image: admin-backend:v1.0.0
     container_name: admin-backend
+    environment:
+      - HA_ADMIN_PHONE
+      - HA_ADMIN_PASSWORD
     restart: unless-stopped
     privileged: true
     ports:

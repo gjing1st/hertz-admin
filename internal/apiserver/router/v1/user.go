@@ -8,7 +8,7 @@ import (
 var userController = controller.NewUserController()
 
 func initUser(r *route.RouterGroup) {
-	r.POST("logout", userController.Logout)
+
 	api := r.Group("user")
 	api.POST("login", userController.Login)
 	api.POST("register", userController.Register)

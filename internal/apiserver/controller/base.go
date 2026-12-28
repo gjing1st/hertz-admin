@@ -5,7 +5,9 @@ import (
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/dict"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/entity"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/response"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/store"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/store/database"
+	"gorm.io/gorm"
 )
 
 type BaseController struct{ record func(entity.SysLog) }
@@ -26,5 +28,11 @@ func (bc BaseController) respond(c *app.RequestContext, content string, data any
 }
 
 func recordAsync(entry entity.SysLog) {
-	go database.SysLogDB{}.Create(nil, &entry)
+	// A transaction owns a single connection and must finish logging before commit.
+	db := store.DB
+	if _, ok := db.Statement.ConnPool.(gorm.TxCommitter); ok {
+		_ = database.SysLogDB{}.Create(db, &entry)
+		return
+	}
+	go database.SysLogDB{}.Create(db, &entry)
 }

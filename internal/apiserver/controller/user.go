@@ -2,12 +2,14 @@ package controller
 
 import (
 	"context"
-	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/model/entity"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/request"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/model/response"
 	"github.com/gjing1st/hertz-admin/internal/apiserver/service"
+	"github.com/gjing1st/hertz-admin/internal/apiserver/store"
+	"github.com/gjing1st/hertz-admin/pkg/errcode"
 )
 
 type UserController struct {
@@ -43,6 +45,7 @@ func (uc *UserController) Login(ctx context.Context, c *app.RequestContext) {
 
 // Logout godoc
 // @Summary 登出
+// @Security BearerAuth
 // @Description
 // @contact.name GJing
 // @contact.email gjing1st@gmail.com
@@ -51,12 +54,19 @@ func (uc *UserController) Login(ctx context.Context, c *app.RequestContext) {
 // @Failure 500 {object} string
 // @Router /logout [post]
 func (uc *UserController) Logout(ctx context.Context, c *app.RequestContext) {
-	auth := c.GetHeader("Authorization")
-	token := strings.TrimPrefix(string(auth), "Bearer ")
+	token := c.GetString("sessionToken")
+	if err := store.DB.Model(&entity.User{}).Where("id = ? AND token = ?", c.GetUint("userId"), token).Update("token", "").Error; err != nil {
+		uc.respond(c, "登出", nil, errcode.DBUpdateErr)
+		return
+	}
 	service.TokenService{}.RemoveToken(token)
 	uc.respond(c, "登出", nil, nil)
 }
 
+// @Summary 手机号注册普通用户
+// @Param data body request.UserRegister true "注册信息"
+// @Success 200 {object} response.Response
+// @Router /user/register [post]
 func (uc *UserController) Register(ctx context.Context, c *app.RequestContext) {
 	var req request.UserRegister
 	if err := c.BindJSON(&req); err != nil {

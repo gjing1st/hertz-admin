@@ -4,7 +4,7 @@
 
 **A production-grade Go backend scaffold built on CloudWeGo Hertz**
 
-Layered architecture · Unified error codes · Three-tier RBAC · Chinese SM crypto · Multi-database support · One-command deploy
+Layered architecture · Unified error codes · RBAC · Chinese SM crypto · Multi-database support · One-command deploy
 
 [![Go](https://img.shields.io/badge/Go-1.27.1-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![Hertz](https://img.shields.io/badge/Hertz-0.10.6-00ADD8)](https://github.com/cloudwego/hertz)
@@ -35,7 +35,7 @@ All dependencies are **vendored** in the repository, so the project builds in fu
 | 🚀 **High-performance core** | CloudWeGo Hertz, built on non-blocking I/O via netpoll |
 | 📐 **Standard layering** | `router → controller → service → store → model`, one-way dependencies, golang-standards layout |
 | 🔢 **Unified error codes** | Every error converges into an observable error code; business codes decoupled from HTTP status |
-| 🔐 **Three-tier permission model** | Authenticated / Admin / Super Admin, registered per route group via middleware |
+| 🔐 **RBAC** | User management, custom roles, menu trees and API permissions |
 | 🛡️ **Chinese SM crypto built in** | SM3, SM4 (CBC/ECB/CFB/OFB), SM4-GCM; passwords stored as HMAC-SM3 |
 | 🗄️ **Multi-database support** | Adapters ready for MySQL / PostgreSQL / openGauss / KingbaseES / DM (达梦) / SQLite / ClickHouse; MySQL enabled by default, others opt-in |
 | 🔒 **Login hardening** | Failed-attempt counting and account lockout (brute-force protection), integrity checks, password expiry |
@@ -57,17 +57,14 @@ cd hertz-admin
 # 2. Edit database settings (configs/config.yml)
 #    database.host / username / password / dbname
 
-# 3. Run
+# 3. Bootstrap the first administrator (Bash)
+export HA_ADMIN_PHONE=13000000001
+read -rsp "Administrator password: " HA_ADMIN_PASSWORD
+export HA_ADMIN_PASSWORD
 make run
 ```
 
-The service listens on port **9680** by default. The database and tables are created **automatically**, and a super-admin account is seeded:
-
-| Username | Password |
-|---|---|
-| `superAdmin12` | `Best@213` |
-
-> ⚠️ Change the default password immediately after your first login, and always replace it in production.
+Use your own phone number and a password of 12–256 bytes. Sign in by phone. Remove both variables after initialization. Without them, startup creates tables and built-in roles but no default administrator. See the [v1.3.0 guide](docs/v1.3.0.md).
 
 Verify the service is up:
 
@@ -243,24 +240,11 @@ Combined with `err_num` (failed-attempt counter) and `pwd_updated_at` (password 
 
 > The SM algorithm implementation is based on the open-source work of the Suzhou Tongji Fintech Research Institute (Apache-2.0); the original copyright notice is preserved in the source files.
 
-## 🔑 Permission model
+## 🔑 Role-based access control
 
-Three roles, declared directly on route groups through middleware:
+Each user has one role. Public registration creates an ordinary account (0). The super administrator (1) manages policy and role assignments. Administrators (2) manage ordinary accounts. Custom roles receive explicit permissions from the API catalog.
 
-```go
-// internal/apiserver/router/v1/auth.go
-initSys(r)              // any authenticated user
-initAuthAdminRouter(r)  // requires admin
-initSuperAdminRouter(r) // requires super admin
-```
-
-| Role ID | Role | Middleware |
-|---|---|---|
-| 1 | Super Admin | `middleware.SuperAdminRequired()` |
-| 2 | Admin | `middleware.AdminRequired()` |
-| — | Authenticated user | `middleware.LoginRequired()` |
-
-Auth uses `Authorization: Bearer <token>`. On success, `userId` / `username` / `roleId` are injected into the request context for downstream use.
+Use `Authorization: Bearer <token>`. Fetch effective permissions from `GET /ha/v1/me` and the navigation tree from `GET /ha/v1/me/menus`. Protected routes check the current account and role on every request.
 
 ## 🗄️ Multi-database support
 
@@ -369,6 +353,8 @@ Key entries in `configs/config.yml`:
 
 ## 🔌 Built-in endpoints
 
+See [Swagger](docs/swagger.yaml) for user, role, menu and permission endpoints.
+
 | Method | Path | Description | Access |
 |---|---|---|---|
 | GET | `/ha/v1/ping` | health check | public |
@@ -377,9 +363,9 @@ Key entries in `configs/config.yml`:
 | GET | `/ha/v1/init/step` | initialization state | public |
 | POST | `/ha/v1/user/login` | login | public |
 | POST | `/ha/v1/user/register` | register | public |
-| POST | `/ha/v1/logout` | logout | public |
-| GET | `/ha/v1/sys/run` | system uptime | authenticated |
-| GET | `/ha/v1/sys/status` | system status | authenticated |
+| POST | `/ha/v1/logout` | logout | authenticated |
+| GET | `/ha/v1/sys/run` | system uptime | `system:read` |
+| GET | `/ha/v1/sys/status` | system status | `system:read` |
 | GET | `/swagger/index.html` | API docs | — |
 
 ## 🗺️ Roadmap

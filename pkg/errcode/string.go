@@ -11,6 +11,10 @@ import "errors"
 func (e Err) Error() string {
 	switch {
 	//系统运行相关
+	case errors.Is(e, ResourceMissing):
+		return "资源不存在"
+	case errors.Is(e, ResourceConflict):
+		return "资源重复或仍被引用"
 	case errors.Is(e, SuccessCode):
 		return "操作成功"
 	case errors.Is(e, HaSysErr):

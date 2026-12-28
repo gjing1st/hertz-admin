@@ -55,8 +55,8 @@ func (UserDB) GetByNameLoginType(name string, loginType int) (*entity.User, erro
 
 func (UserDB) GetByPhone(phone string) (*entity.User, error) { return findUser("phone = ?", phone) }
 
-func (um UserDB) UpdateToken(id uint, token string) (errCode error) {
-	result := store.DB.Model(&entity.User{}).Where("id = ?", id).Updates(map[string]any{"token": token, "err_num": 0})
+func (um UserDB) UpdateToken(id uint, token, password, phone string) (errCode error) {
+	result := store.DB.Model(&entity.User{}).Where("id = ? AND status = 1 AND password = ? AND phone = ?", id, password, phone).Updates(map[string]any{"token": token, "err_num": 0})
 	if result.Error != nil {
 		return errcode.DBUpdateErr
 	}
